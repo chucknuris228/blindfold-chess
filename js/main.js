@@ -18,6 +18,7 @@ import { Listener } from './speech-in.js';
 import { loadGames, saveGame, updateGame, clearGames, stats } from './history.js';
 import { MATE, toWhiteCp, winPct, fmtEval, classify, LABELS } from './analysis.js';
 import { Chess } from '../lib/chess.js';
+import { DEDICATION } from './dedication.js';
 
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -901,6 +902,22 @@ $('dlg-settings').addEventListener('input', (e) => {
   if (e.target.id.startsWith('col-') || e.target.id === 'set-lang') fillSettings();
 });
 
+// --- Dedication (shown once on the first visit, then from the sidebar) ---
+function openDedication() {
+  const d = DEDICATION;
+  $('ded-name').textContent = d.to;
+  $('ded-tagline').textContent = d.tagline;
+  $('ded-text').textContent =
+    'Your own blindfold chess trainer. Play bots from 400 to 2500 with no pieces on the board — ' +
+    'say your moves out loud, hear the replies, and get a Stockfish review after every game.';
+  $('ded-sign').textContent = `Made for ${d.fullName} by ${d.from}`;
+  $('dlg-dedication').showModal();
+}
+$('btn-dedication').textContent = `For ${DEDICATION.to}`;
+$('logo-for').textContent = `for ${DEDICATION.fullName}`;
+$('btn-dedication').addEventListener('click', openDedication);
+$('dlg-dedication').addEventListener('close', () => { if (!game) openNewGame(); });
+
 // --- Keyboard shortcuts ---
 document.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.target.matches('input, select, textarea')) return;
@@ -962,7 +979,10 @@ setStatus('Loading engine…');
 engine.ready.then(() => {
   engineOk = true;
   setStatus('Engine ready. Press "New game".');
-  if (!game) openNewGame();
+  if (game || document.querySelector('dialog[open]')) return;
+  let seen = false;
+  try { seen = localStorage.getItem('bct.dedicationSeen') === '1'; localStorage.setItem('bct.dedicationSeen', '1'); } catch { /* ignore */ }
+  if (seen) openNewGame(); else openDedication();
 });
 
 // If the engine hasn't answered in 15 s, something is wrong (usually file://).

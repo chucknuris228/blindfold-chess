@@ -77,6 +77,8 @@ button, select, input { font-family: inherit; }
 }
 .logo { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 1.45rem; margin: 0 4px 14px; }
 .logo img { width: 34px; height: 34px; }
+.logo span { display: flex; flex-direction: column; line-height: 1.05; }
+.logo small { font-size: .62rem; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
 .sidebar .btn-green { margin-bottom: 10px; }
 .nav-item {
   display: flex; align-items: center; gap: 12px; background: none; border: 0;
@@ -244,6 +246,15 @@ body.reviewing .board .sq { cursor: default; }
   .evaltext { display: none; }
 }
 
+/* Dedication screen */
+.ded { align-items: center; text-align: center; padding: 30px 28px 22px; gap: 6px; }
+.ded-knight { width: 84px; height: 84px; border-radius: 20px; margin-bottom: 8px; }
+.ded-for { color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: .2em; font-size: .8rem; }
+.ded-name { font-size: 3rem; font-weight: 800; line-height: 1; }
+.ded-tagline { color: var(--accent); font-weight: 800; font-size: 1.15rem; margin-bottom: 6px; }
+.ded-text { color: var(--muted); font-size: .92rem; line-height: 1.5; margin: 6px 0 14px; }
+.ded-sign { color: var(--muted); font-size: .85rem; margin-top: 6px; font-style: italic; }
+
 /* History list */
 .hist-stats { display: flex; gap: 8px; }
 .hist-stats div { flex: 1; background: var(--panel-2); border-radius: 8px; padding: 8px; text-align: center; font-weight: 800; font-size: 1.3rem; }
@@ -327,11 +338,15 @@ dialog::backdrop { background: rgba(0,0,0,.65); }
   body { flex-direction: column; }
   :root { --board-size: min(96vw, calc(100vh - 200px)); }
   .sidebar { width: 100%; flex-direction: row; align-items: center; padding: 8px 10px; gap: 6px; }
-  .logo { margin: 0 auto 0 0; font-size: 1.15rem; }
+  .logo { margin: 0 auto 0 0; }
+  #btn-dedication { display: none; }
   .logo img { width: 26px; height: 26px; }
   .sidebar .btn-green { width: auto; margin: 0; padding: 8px 12px; }
-  .nav-item { padding: 8px 6px; font-size: .85rem; white-space: nowrap; }
-  .sidebar .btn-green { white-space: nowrap; font-size: .9rem; }
+  .nav-item { padding: 8px 4px; font-size: .78rem; white-space: nowrap; }
+  .sidebar .btn-green { white-space: nowrap; font-size: .82rem; padding: 7px 9px; }
+  .sidebar { gap: 2px; }
+  .logo { font-size: 1rem; gap: 4px; }
+  .logo small { font-size: .55rem; }
   .layout { padding: 6px; gap: 10px; }
   .clock { min-width: 96px; font-size: 1.3rem; }
 }
