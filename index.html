@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blindfold Chess Trainer</title>
+  <link rel="icon" href="img/pieces/wN.svg">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="theme-color" content="#302e2b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- ============ Sidebar ============ -->
+  <nav class="sidebar">
+    <div class="logo"><img src="img/pieces/wN.svg" alt=""><span>Blindfold</span></div>
+    <button id="btn-new" class="btn-green wide">New game</button>
+    <button id="btn-history" class="nav-item">History</button>
+    <button id="btn-settings" class="nav-item">Settings</button>
+    <button id="btn-help" class="nav-item">Help</button>
+  </nav>
+
+  <main class="layout">
+    <!-- ============ Board column ============ -->
+    <section class="board-col">
+      <div class="player-bar">
+        <span class="avatar" id="top-avatar"></span>
+        <span class="pinfo"><span class="pname" id="top-name">Opponent</span><span class="prating" id="top-rating"></span><span class="strikes" id="top-strikes"></span></span>
+        <span class="clock" id="top-clock">5:00</span>
+      </div>
+
+      <div class="board-wrap">
+        <div id="board" class="board" role="grid" aria-label="Chess board"></div>
+        <svg id="arrows" class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+        <div id="evalbar" class="evalbar hidden"><div id="evalfill" class="evalfill"></div><span id="evaltext" class="evaltext"></span></div>
+        <div id="overlay" class="overlay hidden">
+          <div class="overlay-box">
+            <div id="overlay-title" class="overlay-title"></div>
+            <div id="overlay-text" class="overlay-text"></div>
+            <button id="overlay-new" class="btn-green wide">New game</button>
+            <button id="overlay-review" class="btn-gray wide">Review game</button>
+            <button id="overlay-close" class="btn-link">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="player-bar">
+        <span class="avatar you" id="bottom-avatar">♔</span>
+        <span class="pinfo"><span class="pname" id="bottom-name">You</span><span class="strikes" id="bottom-strikes"></span></span>
+        <span class="clock" id="bottom-clock">5:00</span>
+      </div>
+    </section>
+
+    <!-- ============ Right panel ============ -->
+    <aside class="panel">
+     <div id="play-panel" class="panel-inner">
+      <div class="panel-sec">
+        <div class="label">Last move</div>
+        <div id="last-move" class="last-move">—</div>
+      </div>
+
+      <div id="message" class="message hidden" role="status" aria-live="assertive"></div>
+
+      <div class="panel-sec voice">
+        <button id="btn-mic" class="mic" aria-label="Microphone on/off (M)"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg></button>
+        <div class="voice-info">
+          <div id="mic-state" class="mic-state">Voice off</div>
+          <div id="heard" class="heard">Press the mic or M, then say a move like “knight f3”.</div>
+        </div>
+      </div>
+      <div class="panel-sec row">
+        <button id="btn-repeat" class="btn-gray" title="R">Repeat</button>
+        <button id="btn-time" class="btn-gray" title="T">Time</button>
+      </div>
+
+      <div class="panel-sec">
+        <div class="label">Status</div>
+        <div id="status" class="status" aria-live="polite">Loading engine…</div>
+      </div>
+
+      <div class="panel-sec grow" id="movelist-card">
+        <div class="label">Moves</div>
+        <ol id="movelist" class="movelist"></ol>
+      </div>
+
+      <div class="panel-sec">
+        <div class="promo-row">
+          <span class="label">Promote to</span>
+          <div class="promo-choices" id="promo-choices">
+            <button data-piece="q" class="promo"><img src="img/pieces/wQ.svg" alt="Queen"></button>
+            <button data-piece="r" class="promo"><img src="img/pieces/wR.svg" alt="Rook"></button>
+            <button data-piece="b" class="promo"><img src="img/pieces/wB.svg" alt="Bishop"></button>
+            <button data-piece="n" class="promo"><img src="img/pieces/wN.svg" alt="Knight"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-foot row">
+        <button id="btn-resign" class="btn-gray">Resign</button>
+        <button id="btn-flip" class="btn-gray">Flip</button>
+      </div>
+     </div>
+
+     <!-- Review mode (replaces the play panel) -->
+     <div id="review-panel" class="panel-inner hidden">
+      <div class="panel-sec">
+        <div class="label">Game review</div>
+        <div id="rv-title" class="rv-title"></div>
+        <div id="rv-sub" class="rv-sub"></div>
+      </div>
+      <div class="panel-sec" id="rv-analysis">
+        <div class="label">Stockfish review</div>
+        <div id="rv-progress" class="rv-progress"><div class="bar"><div id="rv-progress-fill"></div></div><span id="rv-progress-text">Analysing…</span></div>
+        <table id="rv-summary" class="rv-summary hidden"></table>
+      </div>
+      <div class="panel-sec" id="rv-comment-sec">
+        <div id="rv-comment" class="rv-comment">Use the arrows to step through the game.</div>
+      </div>
+      <div class="panel-sec grow">
+        <div class="label">Moves — click one to jump there</div>
+        <ol id="rv-moves" class="movelist rv-moves"></ol>
+      </div>
+      <div class="panel-sec">
+        <div class="row nav-row">
+          <button id="rv-first" class="btn-gray" title="Start (Home)">«</button>
+          <button id="rv-prev" class="btn-gray" title="Back (←)">‹</button>
+          <button id="rv-next" class="btn-gray" title="Next (→)">›</button>
+          <button id="rv-last" class="btn-gray" title="End (End)">»</button>
+        </div>
+        <div id="rv-pos" class="rv-pos"></div>
+      </div>
+      <div class="panel-foot row">
+        <button id="rv-copy" class="btn-gray">Copy PGN</button>
+        <button id="rv-exit" class="btn-green">Exit review</button>
+      </div>
+     </div>
+    </aside>
+  </main>
+
+  <!-- ============ New game dialog ============ -->
+  <dialog id="dlg-new">
+    <form method="dialog" class="dlg">
+      <h2>New game</h2>
+      <div class="seg" id="mode-seg">
+        <label><input type="radio" name="mode" value="bot" checked>Vs bot</label>
+        <label><input type="radio" name="mode" value="2p">2 players</label>
+      </div>
+
+      <div id="bot-opts">
+      <div id="bot-grid" class="bot-grid"></div>
+
+      <div class="label">I play as</div>
+      <div class="seg">
+        <label><input type="radio" name="color" value="w" checked><img src="img/pieces/wK.svg" alt="">Good boy</label>
+        <label><input type="radio" name="color" value="random">Random</label>
+        <label><input type="radio" name="color" value="b"><img src="img/pieces/bK.svg" alt="">Bad boy</label>
+      </div>
+      </div>
+      <p id="twop-note" class="note hidden">Two players on one device, both blindfold. Take turns clicking or speaking your moves — the app announces every move so the other player hears it.</p>
+
+      <div class="label">Time control</div>
+      <div class="seg">
+        <label><input type="radio" name="time" value="3+2">3 | 2</label>
+        <label><input type="radio" name="time" value="5+0" checked>5 min</label>
+        <label><input type="radio" name="time" value="10+0">10 min</label>
+        <label><input type="radio" name="time" value="15+10">15 | 10</label>
+        <label><input type="radio" name="time" value="none">∞</label>
+      </div>
+
+      <button value="start" id="btn-start" class="btn-green wide big">Play</button>
+      <button value="cancel" class="btn-link">Cancel</button>
+    </form>
+  </dialog>
+
+  <!-- ============ Settings dialog ============ -->
+  <dialog id="dlg-settings">
+    <form method="dialog" class="dlg">
+      <h2>Settings</h2>
+
+      <h3>Game</h3>
+      <label class="field">Illegal moves
+        <select id="set-illegal">
+          <option value="fide">FIDE: 1st = opponent +2 min, 2nd = loss</option>
+          <option value="strict">Strict: 1st illegal move loses</option>
+          <option value="practice">Practice: warning only</option>
+        </select>
+      </label>
+
+      <h3>Board</h3>
+      <label class="field">Coordinates
+        <select id="set-coords">
+          <option value="edges">On the board edges</option>
+          <option value="all">On every square</option>
+          <option value="none">None (hardcore)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-pieces"> Show pieces (normal board, not blindfold)</label>
+      <label class="check"><input type="checkbox" id="set-highlight"> Highlight the last move's squares</label>
+      <label class="check"><input type="checkbox" id="set-movelist"> Show move list</label>
+
+      <h3>Voice</h3>
+      <label class="field">Language (speaking and listening)
+        <select id="set-lang">
+          <option value="en">English</option>
+          <option value="ru">Русский</option>
+          <option value="kk">Қазақша</option>
+          <option value="zh">中文</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-speak"> Announce the bot's moves out loud</label>
+      <label class="check"><input type="checkbox" id="set-botname"> Bot says its name before the move</label>
+      <label class="check"><input type="checkbox" id="set-confirm"> Repeat my voice moves back to me</label>
+      <label class="field">If the mic hears an illegal move
+        <select id="set-voice-illegal">
+          <option value="penalize">Count it as an illegal move (like on a real board)</option>
+          <option value="retry">Just ask me to try again</option>
+        </select>
+      </label>
+      <div id="voice-note" class="note"></div>
+
+      <h3>Colours</h3>
+      <div class="presets" id="presets"></div>
+      <div class="colors">
+        <label class="color"><input type="color" id="col-light">Light squares</label>
+        <label class="color"><input type="color" id="col-dark">Dark squares</label>
+        <label class="color"><input type="color" id="col-accent">Buttons</label>
+        <label class="color"><input type="color" id="col-bg">Background</label>
+      </div>
+
+      <button value="close" class="btn-green wide">Done</button>
+    </form>
+  </dialog>
+
+  <!-- ============ History dialog ============ -->
+  <dialog id="dlg-history">
+    <form method="dialog" class="dlg">
+      <h2>Game history</h2>
+      <div id="hist-stats" class="hist-stats"></div>
+      <div id="hist-list" class="hist-list"></div>
+      <div id="hist-note" class="note"></div>
+      <div class="row">
+        <button type="button" id="hist-clear" class="btn-link">Delete all games</button>
+        <button value="close" class="btn-green">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ============ Voice help ============ -->
+  <dialog id="dlg-help">
+    <form method="dialog" class="dlg">
+      <h2>Voice commands</h2>
+      <p class="note">Turn the mic on (button or <b>M</b>) and speak. It keeps listening until you turn it off, and remembers that choice next time. Say <b>pause</b> to make it ignore you (e.g. when talking to someone), <b>resume</b> to continue.</p>
+      <table class="help">
+        <tr><th></th><th>English</th><th>Русский</th><th>中文</th></tr>
+        <tr><td>Piece move</td><td>knight f3</td><td>конь эф три</td><td>马 f3</td></tr>
+        <tr><td>Pawn move</td><td>e4</td><td>е четыре</td><td>e4</td></tr>
+        <tr><td>Capture</td><td>bishop takes c6</td><td>слон бьёт цэ шесть</td><td>象吃 c6</td></tr>
+        <tr><td>Pawn capture</td><td>e takes d5</td><td>е бьёт дэ пять</td><td>e 吃 d5</td></tr>
+        <tr><td>Two knights</td><td>knight b d2</td><td>конь бэ дэ два</td><td>马 b d2</td></tr>
+        <tr><td>From–to</td><td>e2 e4</td><td>е2 е4</td><td>e2 e4</td></tr>
+        <tr><td>Castling</td><td>castles short / long</td><td>короткая / длинная рокировка</td><td>短易位 / 长易位</td></tr>
+        <tr><td>Promotion</td><td>e8 queen</td><td>е8 ферзь</td><td>e8 后</td></tr>
+        <tr><td>Repeat last move</td><td>repeat</td><td>повтори</td><td>重复</td></tr>
+        <tr><td>Clocks</td><td>time</td><td>время</td><td>时间</td></tr>
+        <tr><td>Pause voice</td><td>pause</td><td>пауза</td><td>暂停</td></tr>
+        <tr><td>Resume voice</td><td>resume</td><td>продолжай</td><td>继续</td></tr>
+      </table>
+      <p class="note">Kazakh works too: <i>ат эф үш</i>, <i>піл алады цэ алты</i>, <i>қысқа рокировка</i>, <i>қайтала</i>, <i>уақыт</i>, <i>тоқта</i>, <i>жалғастыр</i>.<br>
+      Keys: <b>M</b> mic · <b>R</b> repeat · <b>T</b> time · <b>Esc</b> cancel a half-clicked move.</p>
+      <button value="close" class="btn-green wide">Got it</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
