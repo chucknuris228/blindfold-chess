@@ -68,7 +68,7 @@ export class Listener {
         const r = e.results[i];
         if (!r.isFinal) continue;
         const alts = [...r].map(a => a.transcript.trim()).filter(Boolean);
-        if (alts.length) this.onResult(alts);
+        if (alts.length) this.onResult(alts, r[0].confidence || 0);   // confidence 0..1 (0 = unknown)
       }
     };
     rec.onerror = (e) => {

@@ -279,9 +279,17 @@
         <tr><td>Clocks</td><td>time</td><td>время</td><td>时间</td></tr>
         <tr><td>Pause voice</td><td>pause</td><td>пауза</td><td>暂停</td></tr>
         <tr><td>Resume voice</td><td>resume</td><td>продолжай</td><td>继续</td></tr>
+        <tr><td>Did you mean…?</td><td>yes / no</td><td>да / нет</td><td>是 / 不</td></tr>
       </table>
       <p class="note">Kazakh works too: <i>ат эф үш</i>, <i>піл алады цэ алты</i>, <i>қысқа рокировка</i>, <i>қайтала</i>, <i>уақыт</i>, <i>тоқта</i>, <i>жалғастыр</i>.<br>
       Keys: <b>M</b> mic · <b>R</b> repeat · <b>T</b> time · <b>Esc</b> cancel a half-clicked move.</p>
+      <p class="note">If it hears something close to a legal move, it asks <b>“Did you mean …?”</b> — answer <b>yes</b> / <b>no</b> (да / нет, иә / жоқ, 是 / 不).</p>
+      <h3>What the mic didn't understand</h3>
+      <ul id="misheard-list" class="misheard"></ul>
+      <div class="row">
+        <button type="button" id="misheard-copy" class="btn-gray">Copy</button>
+        <button type="button" id="misheard-clear" class="btn-gray">Clear</button>
+      </div>
       <button value="close" class="btn-green wide">Got it</button>
     </form>
   </dialog>

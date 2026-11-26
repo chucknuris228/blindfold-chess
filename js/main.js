@@ -41,7 +41,8 @@ let voiceStandby = false;
 let currentTime = '5+0';  // time control of the running game
 let mode = 'bot';         // 'bot' = vs Stockfish, '2p' = two humans on one device
 let lastRecord = null;    // the most recently finished game (for "Review game")
-let review = null;        // { record, fens, moves, idx } while reviewing a game  // "pause" said: mic stays on but ignores moves until "resume"
+let review = null;
+let pendingGuess = null;  // { move, at } — waiting for "yes"/"no" after "Did you mean …?"        // { record, fens, moves, idx } while reviewing a game  // "pause" said: mic stays on but ignores moves until "resume"
 
 // ---------- Voice ----------
 const mic = new Listener({ onResult: handleSpeech, onState: renderMicState });
@@ -185,6 +186,7 @@ async function startGame({ mode: newMode = 'bot', botId, color, time }) {
   $('last-move').textContent = '—';
 
   exitReview();
+  pendingGuess = null;
   currentTime = time;
   mode = newMode;
   bot = getBot(botId);
@@ -241,7 +243,7 @@ function onSquareClick(sq) {
 
 // ---------- Player input: voice ----------
 
-function handleSpeech(alternatives) {
+function handleSpeech(alternatives, confidence = 0) {
   $('heard').textContent = `Heard: “${alternatives[0]}”`;
 
   // Commands work any time.
@@ -251,33 +253,82 @@ function handleSpeech(alternatives) {
   if (cmd === 'pause') { voiceStandby = true; renderMicState(mic.wanted ? 'standby' : 'off'); return say(T().paused); }
   if (cmd === 'repeat') return repeatLastMove();
   if (cmd === 'time') return sayTime();
+  if (cmd === 'yes' || cmd === 'no') return answerGuess(cmd === 'yes');
 
   if (!game || game.over) return;
   if (!humanTurn()) return say(T().wait);
 
   // Try every alternative transcript; the first legal move wins.
+  pendingGuess = null;
   const legal = game.legalMoves();
-  let ambiguous = null, illegal = null;
+  let ambiguous = null, illegal = null, unsure = null, guess = null;
   for (const text of alternatives) {
     const r = parseMove(text, legal, settings.promotion);
-    if (r.status === 'ok') {
-      selected = null;
-      const res = game.tryMove(r.move.from, r.move.to, r.move.promotion ?? settings.promotion);
-      return handleAttempt(res, [r.move.from, r.move.to], true);
-    }
+    if (r.status === 'ok') return playVoiceMove(r.move);
     if (r.status === 'ambiguous') ambiguous ??= r;
     if (r.status === 'illegal') illegal ??= r;
+    if (r.status === 'unsure') unsure ??= r;
+    guess ??= r.guess ?? null;
   }
 
   if (ambiguous) return say(T().ambiguous);
-  if (illegal) {
+
+  // Was this probably a speech-recognition mistake rather than a real illegal move?
+  // (confidence 0 = the browser didn't say; some browsers never report it)
+  const lowConfidence = confidence > 0 && confidence < 0.9;
+  const unsureHearing = !!unsure || (illegal && (!illegal.clean || lowConfidence || confidence === 0 || settings.voiceIllegal === 'retry'));
+  if (guess && unsureHearing) return askGuess(guess);
+
+  // Only a clearly heard, fully understood illegal move counts as illegal.
+  if (illegal && illegal.clean && !lowConfidence) {
     if (settings.voiceIllegal === 'penalize') {
       return handleAttempt(game.registerIllegal(game.turn), [], true);
     }
     showMessage('warn', `Illegal move heard: “${alternatives[0]}”. Try again.`);
     return say(T().tryAgain);
   }
+  logMisheard(alternatives);
   say(T().notUnderstood);
+}
+
+function playVoiceMove(move) {
+  selected = null;
+  pendingGuess = null;
+  const res = game.tryMove(move.from, move.to, move.promotion ?? settings.promotion);
+  handleAttempt(res, [move.from, move.to], true);
+}
+
+/** "Did you mean bishop b5?" — wait for yes/no. */
+function askGuess(move) {
+  pendingGuess = { move, at: Date.now() };
+  showMessage('info', `Did you mean ${move.san}? Say “yes” or “no”.`, 15000);
+  say(T().confirm(moveToSpeech(move, outLang())));
+}
+
+function answerGuess(yes) {
+  const g = pendingGuess;
+  pendingGuess = null;
+  if (!g || Date.now() - g.at > 20000 || !game || game.over || !humanTurn()) return;
+  clearMessage();
+  if (yes) playVoiceMove(g.move);
+  else say(T().cancelled);
+}
+
+// ---------- Misheard log (shown in Help, so phrases can be added to the parser) ----------
+const MISHEARD_KEY = 'bct.misheard';
+function loadMisheard() {
+  try { return JSON.parse(localStorage.getItem(MISHEARD_KEY) || '[]'); } catch { return []; }
+}
+function logMisheard(alternatives) {
+  const list = loadMisheard();
+  list.unshift({ text: alternatives.join('  |  '), lang: settings.lang, at: new Date().toISOString() });
+  try { localStorage.setItem(MISHEARD_KEY, JSON.stringify(list.slice(0, 40))); } catch { /* ignore */ }
+}
+function renderMisheard() {
+  const list = loadMisheard();
+  $('misheard-list').innerHTML = list.length
+    ? list.map(x => `<li><span>${x.lang}</span> ${x.text.replace(/[<>&]/g, '')}</li>`).join('')
+    : '<li class="note">Nothing yet — everything was understood.</li>';
 }
 
 // ---------- Shared result handling ----------
@@ -744,7 +795,17 @@ $('btn-mic').addEventListener('click', () => {
 });
 $('btn-repeat').addEventListener('click', repeatLastMove);
 $('btn-time').addEventListener('click', sayTime);
-$('btn-help').addEventListener('click', () => $('dlg-help').showModal());
+$('btn-help').addEventListener('click', () => { renderMisheard(); $('dlg-help').showModal(); });
+$('misheard-copy').addEventListener('click', async () => {
+  const text = loadMisheard().map(x => `[${x.lang}] ${x.text}`).join('\n') || '(empty)';
+  try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+  $('misheard-copy').textContent = 'Copied!';
+  setTimeout(() => { $('misheard-copy').textContent = 'Copy'; }, 1500);
+});
+$('misheard-clear').addEventListener('click', () => {
+  try { localStorage.removeItem(MISHEARD_KEY); } catch { /* ignore */ }
+  renderMisheard();
+});
 $('btn-history').addEventListener('click', openHistory);
 $('overlay-review').addEventListener('click', () => lastRecord && openReview(lastRecord));
 $('rv-first').addEventListener('click', () => reviewGo(0));
@@ -936,8 +997,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Dev helper: test voice parsing from the browser console, e.g.
-//   bct.hear('knight f3')
-window.bct = { hear: (...alts) => handleSpeech(alts) };
+//   bct.hear('knight f3')   or   bct.hearUnclear('bishop d5')
+window.bct = {
+  hear: (...alts) => handleSpeech(alts, 1),                 // as if heard clearly
+  hearUnclear: (...alts) => handleSpeech(alts, 0.5),        // as if the mic wasn't sure
+};
 
 // ===========================================================
 // Boot
