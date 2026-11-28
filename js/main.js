@@ -19,6 +19,7 @@ import { loadGames, saveGame, updateGame, clearGames, stats } from './history.js
 import { MATE, toWhiteCp, winPct, fmtEval, classify, LABELS } from './analysis.js';
 import { Chess } from '../lib/chess.js';
 import { DEDICATION } from './dedication.js';
+import { Net, newCode, cleanCode } from './net.js';
 
 // ---------- helpers ----------
 const $ = (id) => document.getElementById(id);
@@ -39,7 +40,8 @@ let gameId = 0;           // bumps on every new game, to ignore stale async resu
 let engineOk = false;
 let voiceStandby = false;
 let currentTime = '5+0';  // time control of the running game
-let mode = 'bot';         // 'bot' = vs Stockfish, '2p' = two humans on one device
+let mode = 'bot';         // 'bot' = vs Stockfish, '2p' = two humans on one device, 'online' = vs a friend on another device
+let oppName = 'Friend';   // online opponent's name
 let lastRecord = null;    // the most recently finished game (for "Review game")
 let review = null;
 let pendingGuess = null;  // { move, at } — waiting for "yes"/"no" after "Did you mean …?"        // { record, fens, moves, idx } while reviewing a game  // "pause" said: mic stays on but ignores moves until "resume"
@@ -61,7 +63,7 @@ const sideName = (c) => (c === 'w' ? 'White' : 'Black');
 /** Can a human move right now? (always in 2-player mode) */
 const humanTurn = () => mode === '2p' || game.turn === playerColor;
 /** Display name of a side: "You" / bot name, or White / Black in 2-player mode. */
-const nameOf = (c) => (mode === '2p' ? sideName(c) : c === playerColor ? 'You' : bot.name);
+const nameOf = (c) => (mode === '2p' ? sideName(c) : c === playerColor ? 'You' : mode === 'online' ? oppName : bot.name);
 
 // ===========================================================
 // Theme (colours)
@@ -102,6 +104,11 @@ function renderBars() {
     $('top-name').textContent = sideName(opp);
     $('top-rating').textContent = '';
     $('bottom-name').textContent = sideName(playerColor);
+  } else if (mode === 'online') {
+    $('top-avatar').innerHTML = kingImg(opp);
+    $('top-name').textContent = oppName;
+    $('top-rating').innerHTML = net.connected ? '<span class="net-badge">online</span>' : '<span class="net-badge off">offline</span>';
+    $('bottom-name').textContent = 'You';
   } else {
     $('top-avatar').innerHTML = `<img src="${bot.avatar}" alt="">`;
     $('top-name').textContent = bot.name;
@@ -176,7 +183,7 @@ function renderMicState(state) {
 // Game flow
 // ===========================================================
 
-async function startGame({ mode: newMode = 'bot', botId, color, time }) {
+async function startGame({ mode: newMode = 'bot', botId, color, time, rule }) {
   const myId = ++gameId;
   engine.stop();
   clock?.stop();
@@ -189,9 +196,11 @@ async function startGame({ mode: newMode = 'bot', botId, color, time }) {
   pendingGuess = null;
   currentTime = time;
   mode = newMode;
+  if (mode !== 'online' && net.connected) net.close();   // leaving an online match
   bot = getBot(botId);
   playerColor = mode === '2p' ? 'w' : color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
-  game = new Game({ illegalRule: settings.illegalRule });
+  game = new Game({ illegalRule: rule ?? settings.illegalRule });
+  $('overlay-rematch').classList.toggle('hidden', mode !== 'online');
   selected = null;
 
   clock = new Clock({ ...parseTimeControl(time), onTick: renderClocks, onFlag });
@@ -202,6 +211,8 @@ async function startGame({ mode: newMode = 'bot', botId, color, time }) {
     setStatus(`Setting up ${bot.name}…`);
     await engine.configure(bot);
     if (myId !== gameId) return;    // another game was started meanwhile
+    say(T().start(playerColor));
+  } else if (mode === 'online') {
     say(T().start(playerColor));
   } else {
     say(T().start2p);
@@ -218,6 +229,8 @@ function afterTurnChange() {
     setStatus(`${sideName(game.turn)} to move — click two squares or say it.`);
   } else if (game.turn === playerColor) {
     setStatus('Your move — click two squares or say it.');
+  } else if (mode === 'online') {
+    setStatus(`Waiting for ${oppName}…`);
   } else {
     botMove();
   }
@@ -228,7 +241,7 @@ function afterTurnChange() {
 function onSquareClick(sq) {
   if (review || !game || game.over) return;
   if (!humanTurn()) {
-    showMessage('info', `Wait — it's ${bot.name}'s move.`, 2000);
+    showMessage('info', `Wait — it's ${nameOf(other(playerColor))}'s move.`, 2000);
     return;
   }
   // First click: remember the "from" square. Any square is allowed —
@@ -338,6 +351,7 @@ function handleAttempt(res, squares, byVoice) {
     const mover = res.move.color;
     clearMessage();
     clock.press(mover);
+    if (mode === 'online') net.send({ t: 'move', uci: res.move.from + res.move.to + (res.move.promotion ?? ''), times: clock.unlimited ? null : { ...clock.time } });
     showLastMove(res.move, nameOf(mover));
     // In 2-player mode every move is announced so the other player hears it.
     if (mode === '2p' || (byVoice && settings.confirmMyMoves)) say(moveToSpeech(res.move, outLang()));
@@ -348,6 +362,7 @@ function handleAttempt(res, squares, byVoice) {
   board.flashBad(squares);
   const mover = game.turn;          // an illegal move doesn't change whose turn it is
   const opp = other(mover);
+  if (mode === 'online') net.send({ t: 'illegal' });
   if (res.penalty === 'warning') {
     showMessage('warn', `Illegal move${mode === '2p' ? ` by ${sideName(mover)}` : ''}. Practice mode: no penalty. Illegal moves so far: ${res.count}.`);
     say(T().tryAgain);
@@ -408,7 +423,9 @@ function humanDelay(remainingMs) {
 }
 
 function onFlag(color) {
+  if (game.over) return;
   game.flag(color);
+  if (mode === 'online') net.send({ t: 'flag', color });
   afterTurnChange();
 }
 
@@ -423,7 +440,7 @@ function endGame() {
   if (winner === null) { title = 'Draw'; spoken = T().draw; }
   else if (mode === '2p') { title = `${sideName(winner)} Won`; spoken = winner === 'w' ? T().whiteWins : T().blackWins; }
   else if (winner === playerColor) { title = 'You Won!'; spoken = T().win; }
-  else { title = `${bot.name} Won`; spoken = T().lose; }
+  else { title = `${nameOf(winner)} Won`; spoken = T().lose; }
 
   lastRecord = recordGame();
 
@@ -438,8 +455,8 @@ function endGame() {
 function recordGame() {
   const { winner, reason } = game.result;
   const c = game.chess;
-  const pgnName = (col) => (mode === '2p' ? `${sideName(col)} player` : col === playerColor ? 'You' : `${bot.name} (${bot.elo})`);
-  c.setHeader('Event', mode === '2p' ? 'Blindfold Chess Trainer (2 players)' : 'Blindfold Chess Trainer');
+  const pgnName = (col) => (mode === '2p' ? `${sideName(col)} player` : col === playerColor ? 'You' : mode === 'online' ? oppName : `${bot.name} (${bot.elo})`);
+  c.setHeader('Event', { '2p': 'Blindfold Chess Trainer (2 players)', online: 'Blindfold Chess Trainer (online)' }[mode] ?? 'Blindfold Chess Trainer');
   c.setHeader('Date', new Date().toISOString().slice(0, 10).replaceAll('-', '.'));
   c.setHeader('White', pgnName('w'));
   c.setHeader('Black', pgnName('b'));
@@ -452,9 +469,9 @@ function recordGame() {
     date: new Date().toISOString(),
     mode,
     botId: bot.id,
-    botName: mode === '2p' ? '2 players' : bot.name,
-    botElo: mode === '2p' ? '' : bot.elo,
-    botAvatar: mode === '2p' ? 'img/pieces/bK.svg' : bot.avatar,
+    botName: mode === '2p' ? '2 players' : mode === 'online' ? oppName : bot.name,
+    botElo: mode === 'bot' ? bot.elo : '',
+    botAvatar: mode === 'bot' ? bot.avatar : `img/pieces/${other(playerColor)}K.svg`,
     playerColor, time: currentTime, winner, reason,
     outcome: winner === null ? 'draw' : winner === playerColor ? 'win' : 'loss',
     moves: game.history().map(m => m.san),
@@ -493,7 +510,7 @@ function openReview(record) {
     ? (record.winner ? `${sideName(record.winner)} Won` : 'Draw')
     : { win: 'You Won', loss: 'You Lost', draw: 'Draw' }[record.outcome];
   $('rv-title').textContent = `${outcome} · by ${record.reason}`;
-  $('rv-sub').textContent = (record.mode === '2p' ? '2 players' : `vs ${record.botName} (${record.botElo})`) +
+  $('rv-sub').textContent = (record.mode === '2p' ? '2 players' : `vs ${record.botName}${record.botElo ? ` (${record.botElo})` : ''}${record.mode === 'online' ? ' · online' : ''}`) +
     ` · ${fmtDate(record.date)} · ${fmtTc(record.time)}` + (record.illegal ? ` · ${record.illegal} illegal` : '');
 
   // Clickable move list
@@ -624,7 +641,7 @@ function renderReview() {
     : `<img src="${record.botAvatar ?? getBot(record.botId).avatar}" alt="">`;
   const twoP = record.mode === '2p';
   $('top-name').textContent = twoP ? sideName(other(record.playerColor)) : record.botName;
-  $('top-rating').textContent = twoP ? '' : `(${record.botElo})`;
+  $('top-rating').textContent = twoP || !record.botElo ? '' : `(${record.botElo})`;
   $('bottom-name').textContent = twoP ? sideName(record.playerColor) : 'You';
   $('top-strikes').textContent = '';
   $('bottom-avatar').innerHTML = `<img src="img/pieces/${record.playerColor}K.svg" alt="" style="object-fit:contain;background:none">`;
@@ -737,7 +754,7 @@ function openHistory() {
     const label = twoP ? (g.winner === 'w' ? '1-0' : g.winner === 'b' ? '0-1' : '½-½') : { win: 'Won', loss: 'Lost', draw: 'Draw' }[g.outcome];
     const cls = twoP ? 'draw' : g.outcome;
     b.innerHTML = `<img src="${g.botAvatar ?? getBot(g.botId).avatar}" alt="">` +
-      `<span class="hist-main"><b>${twoP ? '2 players' : `vs ${g.botName} (${g.botElo})`}</b>` +
+      `<span class="hist-main"><b>${twoP ? '2 players' : `vs ${g.botName}${g.botElo ? ` (${g.botElo})` : ' · online'}`}</b>` +
       `<span>${fmtDate(g.date)} · ${fmtTc(g.time)} · ${Math.ceil(g.moves.length / 2)} moves · ${g.reason}</span></span>` +
       `<span class="badge ${cls}">${label}</span>` + (g.analysis ? '' : '');
     b.addEventListener('click', () => { $('dlg-history').close(); openReview(g); });
@@ -782,6 +799,7 @@ $('btn-resign').addEventListener('click', () => {
   resignArmed = false;
   btn.textContent = 'Resign';
   game.resign(playerColor);
+  if (mode === 'online') net.send({ t: 'resign' });
   afterTurnChange();
 });
 
@@ -864,9 +882,13 @@ function buildBotGrid() {
 }
 
 function syncModeUI() {
-  const twoP = document.querySelector('input[name=mode]:checked').value === '2p';
-  $('bot-opts').classList.toggle('hidden', twoP);
-  $('twop-note').classList.toggle('hidden', !twoP);
+  const m = document.querySelector('input[name=mode]:checked').value;
+  $('bot-grid').classList.toggle('hidden', m !== 'bot');
+  $('color-opts').classList.toggle('hidden', m === '2p');
+  $('twop-note').classList.toggle('hidden', m !== '2p');
+  $('online-opts').classList.toggle('hidden', m !== 'online');
+  $('btn-start').classList.toggle('hidden', m === 'online');
+  $('net-create').classList.toggle('hidden', m !== 'online' || net.role === 'host' && !!net.peer);
 }
 document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', syncModeUI));
 
@@ -877,6 +899,11 @@ function openNewGame() {
   document.querySelector(`input[name=color][value="${settings.color}"]`).checked = true;
   const t = document.querySelector(`input[name=time][value="${settings.time}"]`);
   if (t) t.checked = true;
+  $('net-name').value = settings.netName ?? '';
+  const hosting = net.role === 'host' && !!net.peer && !net.connected;
+  $('net-room').classList.toggle('hidden', !hosting);
+  if (!hosting) $('net-status').textContent = '';
+  syncModeUI();
   $('dlg-new').showModal();
   $('btn-start').focus();
 }
@@ -886,12 +913,196 @@ $('overlay-new').addEventListener('click', openNewGame);
 $('overlay-close').addEventListener('click', () => $('overlay').classList.add('hidden'));
 
 $('dlg-new').addEventListener('close', () => {
+  if ($('dlg-new').returnValue === 'cancel' && !net.connected) net.close();   // stop waiting for a friend
   if ($('dlg-new').returnValue !== 'start') return;
   settings.mode = document.querySelector('input[name=mode]:checked').value;
   settings.color = document.querySelector('input[name=color]:checked').value;
   settings.time = document.querySelector('input[name=time]:checked').value;
   saveSettings(settings);
   startGame({ mode: settings.mode, botId: settings.botId, color: settings.color, time: settings.time });
+});
+
+// ===========================================================
+// Online play (two devices)
+// ===========================================================
+
+const net = new Net({
+  onStatus: renderNetStatus,
+  onOpen: (role) => {
+    reconnectTries = 0;
+    if (role === 'guest') net.send({ t: 'hello', name: myName(), resume: mode === 'online' && game && !game.over });
+    if (mode === 'online') { clearMessage(); renderBars(); }
+  },
+  onData: handleNet,
+  onClose: () => {
+    if (mode !== 'online') return;
+    renderBars();
+    if (game && !game.over) showMessage('error', `Connection to ${oppName} lost — reconnecting…`, 0);
+    if (net.role === 'guest') tryReconnect();
+  },
+});
+
+let reconnectTries = 0;
+function tryReconnect() {
+  if (reconnectTries++ > 20 || !net.code) return showMessage('error', `Couldn't reconnect to ${oppName}.`, 0);
+  setTimeout(() => { if (!net.connected && mode === 'online') net.join(net.code); }, 3000);
+}
+
+const myName = () => (settings.netName || '').trim().slice(0, 20) || 'Player';
+const clip = (s) => String(s || 'Friend').replace(/[<>&]/g, '').slice(0, 20);
+const inviteLink = (code) => `${location.origin}${location.pathname}?join=${code}`;
+
+function renderNetStatus(state) {
+  const el = $('net-status');
+  if (!el) return;
+  const msg = {
+    connecting: ['Connecting…', ''],
+    waiting: ['Waiting for your friend to join…', ''],
+    connected: ['Connected!', 'ok'],
+    'error:no-game': ['No game with that code. Check it, or ask your friend to create a new game.', 'err'],
+    'error:network': ["Can't reach the connection server. Check your internet.", 'err'],
+    'error:code-taken': ['Code already in use — making a new one…', 'err'],
+  }[state] ?? [state, ''];
+  el.textContent = msg[0];
+  el.className = `net-status ${msg[1]}`;
+  if (state === 'error:code-taken') createOnline();
+}
+
+/** Host: create a room code and wait. */
+function createOnline() {
+  saveDialogChoices();
+  const code = newCode();
+  net.host(code);
+  $('net-code-show').textContent = code;
+  $('net-room').classList.remove('hidden');
+  $('net-create').classList.add('hidden');
+}
+
+/** Guest: join by code. */
+function joinOnline(code) {
+  saveDialogChoices();
+  code = cleanCode(code);
+  if (code.length !== 6) return renderNetStatus('Enter the 6-letter code from your friend.');
+  net.join(code);
+}
+
+function saveDialogChoices() {
+  settings.mode = 'online';
+  settings.netName = $('net-name').value.trim();
+  settings.color = document.querySelector('input[name=color]:checked').value;
+  settings.time = document.querySelector('input[name=time]:checked').value;
+  saveSettings(settings);
+}
+
+/** Host decides colours, time and rules, and tells the guest. */
+function hostStart(hostColor) {
+  hostColor ??= settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color;
+  const cfg = { t: 'start', hostColor, time: settings.time, rule: settings.illegalRule, name: myName() };
+  net.send(cfg);
+  beginOnline(hostColor, cfg.time, cfg.rule);
+}
+
+function beginOnline(color, time, rule) {
+  if ($('dlg-new').open) $('dlg-new').close('online');
+  startGame({ mode: 'online', color, time, rule });
+}
+
+/** Guest reconnected mid-game: send the whole game so it can catch up. */
+function sendState() {
+  net.send({
+    t: 'state', hostColor: playerColor, time: currentTime, rule: game.illegalRule, name: myName(),
+    moves: game.history().map(m => m.san), illegal: { ...game.illegal },
+    times: clock.unlimited ? null : { ...clock.time },
+  });
+}
+
+function loadState(st) {
+  oppName = clip(st.name);
+  startGame({ mode: 'online', color: other(st.hostColor), time: st.time, rule: st.rule }).then(() => {
+    for (const san of st.moves) game.chess.move(san);
+    game.illegal = { ...st.illegal };
+    clock.start(game.turn);
+    clock.sync(st.times);
+    const last = game.history().at(-1);
+    if (last) showLastMove(last, nameOf(last.color));
+    clearMessage();
+    afterTurnChange();
+  });
+}
+
+function handleNet(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.t) {
+    case 'hello':                                   // host: guest arrived
+      if (net.role !== 'host') return;
+      oppName = clip(msg.name);
+      if (msg.resume && mode === 'online' && game && !game.over) sendState();
+      else hostStart();
+      break;
+    case 'start':                                   // guest: game begins
+      if (net.role !== 'guest') return;
+      oppName = clip(msg.name);
+      beginOnline(other(msg.hostColor), msg.time, msg.rule);
+      break;
+    case 'state':
+      if (net.role === 'guest') loadState(msg);
+      break;
+    case 'move': {
+      if (mode !== 'online' || !game || game.over || game.turn === playerColor) return;
+      let move;
+      try { move = game.applyUci(msg.uci); } catch { return showMessage('error', 'Out of sync with your friend — start a new game.', 0); }
+      clock.press(move.color);
+      clock.sync(msg.times);
+      showLastMove(move, oppName);
+      if (settings.speakMoves) say((settings.sayBotName ? `${oppName}. ` : '') + moveToSpeech(move, outLang()));
+      afterTurnChange();
+      break;
+    }
+    case 'illegal': {                               // opponent tried an illegal move
+      if (mode !== 'online' || !game || game.over) return;
+      const res = game.registerIllegal(other(playerColor));
+      if (res.penalty === 'time') {
+        clock.addTime(playerColor, ILLEGAL_BONUS_MS);
+        showMessage('info', `${oppName} made an illegal move — you get +2:00.`);
+      } else if (res.penalty === 'warning') {
+        showMessage('info', `${oppName} tried an illegal move.`, 3000);
+      }
+      afterTurnChange();
+      break;
+    }
+    case 'resign':
+      if (mode === 'online' && game && !game.over) { game.resign(other(playerColor)); afterTurnChange(); }
+      break;
+    case 'flag':
+      if (mode === 'online' && game && !game.over) { game.flag(msg.color); afterTurnChange(); }
+      break;
+    case 'rematch':
+      if (net.role === 'host') hostStart(other(playerColor));    // swap colours
+      else showMessage('info', `${oppName} wants a rematch…`);
+      break;
+  }
+}
+
+$('net-create').addEventListener('click', createOnline);
+$('net-join').addEventListener('click', () => joinOnline($('net-code').value));
+$('net-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinOnline($('net-code').value); } });
+$('net-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(inviteLink(net.code)); $('net-copy').textContent = 'Copied!'; } catch { /* ignore */ }
+  setTimeout(() => { $('net-copy').textContent = 'Copy link'; }, 1500);
+});
+$('net-share').addEventListener('click', async () => {
+  const url = inviteLink(net.code);
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Blindfold chess', text: `Play me in blindfold chess! Code: ${net.code}`, url }); } catch { /* cancelled */ }
+  } else {
+    try { await navigator.clipboard.writeText(url); $('net-share').textContent = 'Link copied!'; } catch { /* ignore */ }
+    setTimeout(() => { $('net-share').textContent = 'Share link'; }, 1500);
+  }
+});
+$('overlay-rematch').addEventListener('click', () => {
+  if (!net.connected) return showMessage('error', `${oppName} is not connected.`);
+  if (net.role === 'host') hostStart(other(playerColor));
+  else { net.send({ t: 'rematch' }); showMessage('info', 'Rematch requested…'); }
 });
 
 // --- Settings dialog (changes apply immediately) ---
@@ -1001,6 +1212,7 @@ document.addEventListener('keydown', (e) => {
 window.bct = {
   hear: (...alts) => handleSpeech(alts, 1),                 // as if heard clearly
   hearUnclear: (...alts) => handleSpeech(alts, 0.5),        // as if the mic wasn't sure
+  net,                                                      // online connection (for debugging)
 };
 
 // ===========================================================
@@ -1039,6 +1251,16 @@ renderPromo();
 renderAll();
 renderMicState(mic.supported ? 'off' : 'error:not-supported');
 setStatus('Loading engine…');
+
+// Opened from an invite link (?join=CODE): go straight to joining.
+const joinFromLink = cleanCode(new URLSearchParams(location.search).get('join'));
+if (joinFromLink) {
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]join=[^&]*/, '').replace(/^&/, '?'));
+  settings.mode = 'online';
+  openNewGame();
+  $('net-code').value = joinFromLink;
+  joinOnline(joinFromLink);
+}
 
 engine.ready.then(() => {
   engineOk = true;

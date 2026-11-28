@@ -260,6 +260,24 @@ body.reviewing .board .sq { cursor: default; }
 .misheard li { padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .misheard li span { color: var(--accent); font-weight: 800; margin-right: 6px; text-transform: uppercase; font-size: .7rem; }
 
+/* Online */
+.online { display: flex; flex-direction: column; gap: 10px; }
+.text-in {
+  background: var(--panel-2); color: var(--text); border: 2px solid transparent; border-radius: 8px;
+  padding: 10px 12px; font-size: 1rem; font-weight: 700; font-family: inherit; width: 100%;
+}
+.text-in:focus { outline: none; border-color: var(--accent); }
+.code-in { text-transform: uppercase; letter-spacing: .25em; text-align: center; }
+.join-row { align-items: stretch; }
+.join-row .text-in { flex: 2; }
+.net-room { background: var(--panel-2); border-radius: 10px; padding: 12px; text-align: center; }
+.net-code { font-size: 2.2rem; font-weight: 800; letter-spacing: .25em; margin: 2px 0 10px; color: var(--accent); }
+.net-status { font-weight: 700; font-size: .9rem; color: var(--muted); min-height: 1.2em; text-align: center; }
+.net-status.err { color: #ff8a84; }
+.net-status.ok { color: var(--accent); }
+.net-badge { font-size: .7rem; font-weight: 800; padding: 2px 6px; border-radius: 4px; background: var(--accent); color: #fff; margin-left: 6px; }
+.net-badge.off { background: var(--danger); }
+
 /* History list */
 .hist-stats { display: flex; gap: 8px; }
 .hist-stats div { flex: 1; background: var(--panel-2); border-radius: 8px; padding: 8px; text-align: center; font-weight: 800; font-size: 1.3rem; }

@@ -16,6 +16,7 @@ Play chess against Stockfish bots on an **empty board**. Pieces are hidden, so y
 - Game history (saved in the browser) with move-by-move review and PGN copy
 - **Stockfish game review**: eval bar, best-move arrows, accuracy, inaccuracies / mistakes / blunders
 - **Two-player mode**: two people on one device, both blindfold
+- **Online mode**: play a friend on another device: share a 6-letter code or invite link (peer-to-peer via WebRTC/PeerJS, no server or account)
 - Installable on a phone ("Add to Home Screen")
 
 ## Run locally
@@ -36,6 +37,7 @@ js/game.js        chess.js wrapper + illegal-move rules
 js/clock.js       chess clock with increment
 js/engine.js      Stockfish Web Worker (UCI)
 js/bots.js        bot list and strength settings
+js/net.js         online play between two devices (PeerJS / WebRTC)
 js/history.js     saved games (localStorage)
 js/analysis.js    engine review maths (eval, accuracy, move labels)
 js/settings.js    settings + colour presets (localStorage)
@@ -47,6 +49,7 @@ img/pieces/       cburnett piece set (CC BY-SA 3.0, Colin M.L. Burnett)
 img/avatars/      bot avatars
 fonts/            Montserrat (SIL Open Font License)
 lib/chess.js      chess.js 1.4.0 (BSD-2)
+lib/peerjs.min.js PeerJS 1.5.5 (MIT)
 engine/           Stockfish 19 lite single-threaded (GPLv3, see COPYING.txt)
 ```
 
@@ -59,3 +62,4 @@ From the browser console you can test parsing without a mic: `bct.hear('knight f
 - [Stockfish.js](https://github.com/nmrugg/stockfish.js) by Nathan Rugg, built on [Stockfish](https://stockfishchess.org)
 - Pieces: cburnett set by Colin M.L. Burnett (CC BY-SA 3.0)
 - Font: [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL OFL)
+- [PeerJS](https://peerjs.com) for peer-to-peer connections (MIT)

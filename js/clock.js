@@ -46,6 +46,15 @@ export class Clock {
     this.onTick(this.time, this.active);
   }
 
+  /** Overwrite both clocks (used to stay in sync with an online opponent). */
+  sync(times) {
+    if (this.unlimited || !times || !Number.isFinite(times.w) || !Number.isFinite(times.b)) return;
+    this._update();
+    this.time = { w: times.w, b: times.b };
+    this.lastStamp = performance.now();
+    this.onTick(this.time, this.active);
+  }
+
   stop() {
     this._update();
     this.active = null;

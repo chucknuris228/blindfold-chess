@@ -39,6 +39,7 @@
           <div class="overlay-box">
             <div id="overlay-title" class="overlay-title"></div>
             <div id="overlay-text" class="overlay-text"></div>
+            <button id="overlay-rematch" class="btn-green wide hidden">Rematch</button>
             <button id="overlay-new" class="btn-green wide">New game</button>
             <button id="overlay-review" class="btn-gray wide">Review game</button>
             <button id="overlay-close" class="btn-link">Close</button>
@@ -145,12 +146,13 @@
       <h2>New game</h2>
       <div class="seg" id="mode-seg">
         <label><input type="radio" name="mode" value="bot" checked>Vs bot</label>
-        <label><input type="radio" name="mode" value="2p">2 players</label>
+        <label><input type="radio" name="mode" value="2p">Same device</label>
+        <label><input type="radio" name="mode" value="online">Online</label>
       </div>
 
-      <div id="bot-opts">
       <div id="bot-grid" class="bot-grid"></div>
 
+      <div id="color-opts">
       <div class="label">I play as</div>
       <div class="seg">
         <label><input type="radio" name="color" value="w" checked><img src="img/pieces/wK.svg" alt="">Good boy</label>
@@ -158,7 +160,6 @@
         <label><input type="radio" name="color" value="b"><img src="img/pieces/bK.svg" alt="">Bad boy</label>
       </div>
       </div>
-      <p id="twop-note" class="note hidden">Two players on one device, both blindfold. Take turns clicking or speaking your moves — the app announces every move so the other player hears it.</p>
 
       <div class="label">Time control</div>
       <div class="seg">
@@ -169,7 +170,31 @@
         <label><input type="radio" name="time" value="none">∞</label>
       </div>
 
+      <div id="online-opts" class="online hidden">
+        <p class="note">Play a friend on another phone or computer. Create a game and send them the link — or enter their code.</p>
+        <label class="field">Your name
+          <input id="net-name" class="text-in" maxlength="20" placeholder="Your name" autocomplete="nickname">
+        </label>
+        <div id="net-room" class="net-room hidden">
+          <div class="label">Send this to your friend</div>
+          <div class="net-code" id="net-code-show">------</div>
+          <div class="row">
+            <button type="button" id="net-share" class="btn-gray">Share link</button>
+            <button type="button" id="net-copy" class="btn-gray">Copy link</button>
+          </div>
+        </div>
+        <div class="label">…or join a friend's game</div>
+        <div class="row join-row">
+          <input id="net-code" class="text-in code-in" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+          <button type="button" id="net-join" class="btn-gray">Join</button>
+        </div>
+        <div id="net-status" class="net-status"></div>
+      </div>
+      <p id="twop-note" class="note hidden">Two players on one device, both blindfold. Take turns clicking or speaking your moves — the app announces every move so the other player hears it.</p>
+
+
       <button value="start" id="btn-start" class="btn-green wide big">Play</button>
+      <button type="button" id="net-create" class="btn-green wide big hidden">Create game</button>
       <button value="cancel" class="btn-link">Cancel</button>
     </form>
   </dialog>
@@ -294,6 +319,7 @@
     </form>
   </dialog>
 
+  <script src="lib/peerjs.min.js"></script>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>
