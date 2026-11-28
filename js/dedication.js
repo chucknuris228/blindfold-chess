@@ -6,6 +6,4 @@
 export const DEDICATION = {
   to: 'Andy',                          // big name on the welcome screen
   tagline: "Mao Zedong's biggest fan",  // line under the name
-  fullName: 'Tsao Yujie',              // shown in the app title
-  from: 'Nurislam',                    // who made it
 };

@@ -1182,11 +1182,9 @@ function openDedication() {
   $('ded-text').textContent =
     'Your own blindfold chess trainer. Play bots from 400 to 2500 with no pieces on the board — ' +
     'say your moves out loud, hear the replies, and get a Stockfish review after every game.';
-  $('ded-sign').textContent = `Made for ${d.fullName} by ${d.from}`;
   $('dlg-dedication').showModal();
 }
 $('btn-dedication').textContent = `For ${DEDICATION.to}`;
-$('logo-for').textContent = `for ${DEDICATION.fullName}`;
 $('btn-dedication').addEventListener('click', openDedication);
 $('dlg-dedication').addEventListener('close', () => { if (!game) openNewGame(); });
 
